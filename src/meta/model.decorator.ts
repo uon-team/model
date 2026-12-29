@@ -8,7 +8,8 @@ import {
 	PropertyNamesNotOfType,
 	GetTypeMetadata,
 	GetPropertiesOwnMetadata,
-	MakeUnique
+	MakeUnique,
+	GLOBAL
 } from '@uon/core'
 import { Member, ID } from './member.decorator';
 import { ArrayMember } from './array.decorator';
@@ -80,6 +81,8 @@ export interface ModelOptions {
 
 
 
+const GENERATED_TO_JSON = Symbol('@uon/model/toJSON');
+
 /**
  * Class decorator that declares a schema/model: enables typed JSON & binary
  * (de)serialization, validation, formatting and mutation tracking. Members are
@@ -150,12 +153,19 @@ export const Model: ModelDecorator = MakeUnique(MODEL_DECORATOR_NAME,
 
             }
 
-            const serializer = new JsonSerializer(target);
-
-            // Define a toJSON method to simplify serialization when using JSON.stringify
-            target.prototype.toJSON = function () {
-                return serializer.serialize(this);
-            };
+            // Define a toJSON method to simplify serialization when using JSON.stringify,
+            // unless a custom toJSON method is already declared on the class prototype
+            if (typeof target.prototype.toJSON === 'function' && !(target.prototype.toJSON as any)[GENERATED_TO_JSON]) {
+                GLOBAL?.console?.warn(`@Model(): ${target.name}.prototype.toJSON is already defined and will not be overridden.`);
+            }
+            else {
+                const serializer = new JsonSerializer(target);
+                const to_json: any = function (this: any) {
+                    return serializer.serialize(this);
+                };
+                to_json[GENERATED_TO_JSON] = true;
+                target.prototype.toJSON = to_json;
+            }
 
             // return the original class target
             return target;
